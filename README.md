@@ -1,54 +1,46 @@
-# proportional-voting-canada
-Why Canada needs Proportional Representation
+# Proportional Voting in Canada
 
-# Election Results Analysis
+What would the 2021 House of Commons look like if seats matched each party's share of the national vote? This project processes Elections Canada's poll-by-poll results for all 338 ridings and compares the real first-past-the-post (FPTP) outcome with a proportional one.
 
-## Number of seats each party would win if seats were proportional to votes received:
-- Liberal: 110 seats
-- People's Party - PPC: 17 seats
-- NDP-New Democratic Party: 60 seats
-- Conservative: 114 seats
-- Green Party: 8 seats
-- Free Party Canada: 1 seat
-- Bloc Québécois: 26 seats
-- Independent: 1 seat
-- Maverick Party: 1 seat
+**Stack:** Python · pandas · matplotlib
 
+![Actual seats vs proportional seats](seats_comparison.png)
 
-## Total votes for each party across all electoral districts:
-- Liberal: 5,556,629
-- People's Party - PPC: 840,993
-- NDP-New Democratic Party: 3,036,348
-- Conservative: 5,747,410
-- Green Party: 396,988
-- Christian Heritage Party: 8,985
-- Communist: 4,700
-- Free Party Canada: 47,252
-- Bloc Québécois: 1,301,615
-- Independent: 25,605
-- Libertarian: 4,765
-- Marxist-Leninist: 4,532
-- Maverick Party: 35,178
-- Parti Rhinocéros Party: 6,085
-- Pour l'Indépendance du Québec: 2,934
-- Animal Protection Party: 2,546
-- No Affiliation: 6,876
-- Marijuana Party: 2,031
-- CFF - Canada's Fourth Front: 105
-- National Citizens Alliance: 476
-- Parti Patriote: 244
-- Centrist: 648
-- VCP: 1,246
-- Nationalist: 52
+## Findings
 
-## Top 10 electoral districts with the highest voter turnout:
-1. District 48021: 86,843 votes
-2. District 48001: 76,988 votes
-3. District 35099: 76,610 votes
-4. District 35076: 75,283 votes
-5. District 35075: 74,341 votes
-6. District 48011: 73,559 votes
-7. District 59020: 72,397 votes
-8. District 48032: 71,398 votes
-9. District 35088: 70,873 votes
-10. District 35067: 70,649 votes
+| Party | Vote share | FPTP seats | Proportional seats | Difference |
+|---|---:|---:|---:|---:|
+| Conservative | 33.7% | 119 | 114 | +5 |
+| Liberal | 32.6% | 160 | 110 | **+50** |
+| NDP | 17.8% | 25 | 60 | **−35** |
+| Bloc Québécois | 7.6% | 32 | 26 | +6 |
+| People's Party | 4.9% | 0 | 17 | −17 |
+| Green | 2.3% | 2 | 8 | −6 |
+| Free Party, Maverick, Independent | 0.2–0.3% each | 0 | 1 each | −1 each |
+
+- The Conservatives won the most votes, but the Liberals won 41 more seats.
+- Under FPTP, the Liberals got 47% of the seats with 33% of the vote. Under a proportional system they would have 110 seats, and no party would come close to a 170-seat majority.
+- Parties with spread-out support lose the most. The NDP and the People's Party would gain 52 seats between them.
+
+## How it works
+
+1. Load 338 district CSVs (one per riding) into one pandas DataFrame.
+2. Sum candidate votes by party nationally.
+3. Count FPTP seats from the "elected candidate" flag in each riding.
+4. Allocate 338 seats by national vote share with the **largest remainder (Hare) method**, so the total always equals 338.
+5. Print a comparison table, the top 10 ridings by votes cast, and save the chart.
+
+## Run it
+
+```bash
+git clone https://github.com/ratantejmadan/proportional-voting-canada.git
+cd proportional-voting-canada
+pip install -r requirements.txt
+python main.py
+```
+
+## Data
+
+Poll-by-poll results for the 44th general election (September 20, 2021), published by Elections Canada. The files are in `results/`, one CSV per electoral district.
+
+This is a simple national-list model. Real proportional systems (MMP, STV, regional lists) use thresholds and regional seat pools, and voters might vote differently under them.

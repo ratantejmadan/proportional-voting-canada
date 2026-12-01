@@ -1,79 +1,106 @@
+"""
+Compare Canada's 2021 federal election result under first-past-the-post (FPTP)
+with a purely proportional allocation of the 338 House of Commons seats.
+
+Input:  Elections Canada poll-by-poll results, one CSV per electoral district,
+        in ./results
+Output: summary tables printed to stdout and seats_comparison.png
+"""
+
+import glob
 import os
+
+import matplotlib.pyplot as plt
 import pandas as pd
 
+RESULTS_DIR = "./results"
+CHART_PATH = "seats_comparison.png"
+TOTAL_SEATS = 338
 
-# Function to process and store election results for a given file
-def process_and_store_election_results(file_path, PVR):
-    data = pd.read_csv(file_path)
-    electoral_district_number = data['Electoral District Number/Numéro de circonscription'].iloc[0]
-    election_results = data.groupby(['Candidate’s First Name/Prénom du candidat',
-                                     'Candidate’s Family Name/Nom de famille du candidat',
-                                     'Political Affiliation Name_English/Appartenance politique_Anglais']) \
-        .agg(Total_Votes=('Candidate Poll Votes Count/Votes du candidat pour le bureau', 'sum')) \
-        .reset_index()
-    PVR[electoral_district_number] = election_results.to_dict(orient='records')
+# Column names in the Elections Canada files (bilingual headers)
+DISTRICT = "Electoral District Number/Numéro de circonscription"
+PARTY = "Political Affiliation Name_English/Appartenance politique_Anglais"
+VOTES = "Candidate Poll Votes Count/Votes du candidat pour le bureau"
+ELECTED = "Elected Candidate Indicator/Indicateur du candidat élu"
 
 
-# Path to the results folder
-results_folder_path = './results'
+def load_results(folder: str) -> pd.DataFrame:
+    """Load every district CSV in the folder into one DataFrame."""
+    files = sorted(glob.glob(os.path.join(folder, "*.csv")))
+    if not files:
+        raise FileNotFoundError(f"No CSV files found in {folder}")
+    return pd.concat((pd.read_csv(f) for f in files), ignore_index=True)
 
-# Dictionary to store the election results
-PVR = {}
 
-# Process and store the election results for each CSV file in the results folder
-for file_name in os.listdir(results_folder_path):
-    if file_name.endswith('.csv'):
-        file_path = os.path.join(results_folder_path, file_name)
-        process_and_store_election_results(file_path, PVR)
+def actual_seats(df: pd.DataFrame) -> pd.Series:
+    """Seats each party actually won under FPTP (one winner per district)."""
+    winners = df[df[ELECTED] == "Y"].drop_duplicates(DISTRICT)
+    return winners[PARTY].value_counts()
 
-# Print or save the PVR dataset as needed
-print(PVR)
 
-# Analysis 1: Total votes for each party across all electoral districts
-party_votes = {}
-for district in PVR.values():
-    for result in district:
-        party = result['Political Affiliation Name_English/Appartenance politique_Anglais']
-        votes = result['Total_Votes']
-        if party in party_votes:
-            party_votes[party] += votes
-        else:
-            party_votes[party] = votes
+def proportional_seats(votes: pd.Series, seats: int) -> pd.Series:
+    """
+    Allocate seats in proportion to national vote share using the
+    largest remainder (Hare) method, so the total is always exactly `seats`.
+    """
+    quotas = votes / votes.sum() * seats
+    allocated = quotas.astype(int)
+    remaining = seats - allocated.sum()
+    remainders = (quotas - allocated).sort_values(ascending=False)
+    allocated[remainders.index[:remaining]] += 1
+    return allocated[allocated > 0].sort_values(ascending=False)
 
-# Print total votes for each party
-print("Total votes for each party across all electoral districts:")
-for party, votes in party_votes.items():
-    print(f"{party}: {votes}")
 
-# Analysis 2: Electoral districts with the highest voter turnout
-district_turnout = {}
-for district_number, results in PVR.items():
-    total_votes = sum(result['Total_Votes'] for result in results)
-    district_turnout[district_number] = total_votes
+def plot_comparison(table: pd.DataFrame, path: str) -> None:
+    """Grouped bar chart: actual FPTP seats vs proportional seats."""
+    ax = table[["FPTP seats", "Proportional seats"]].plot.bar(
+        figsize=(10, 5.5), width=0.75, color=["#4C72B0", "#DD8452"]
+    )
+    ax.set_title("2021 Canadian federal election: actual seats vs proportional seats")
+    ax.set_ylabel(f"Seats (of {TOTAL_SEATS})")
+    ax.set_xlabel("")
+    majority = TOTAL_SEATS // 2 + 1
+    ax.axhline(majority, color="grey", linestyle="--", linewidth=1)
+    ax.text(len(table) - 0.5, majority + 3, f"majority ({majority})",
+            ha="right", color="grey", fontsize=9)
+    plt.xticks(rotation=30, ha="right")
+    plt.tight_layout()
+    plt.savefig(path, dpi=150)
+    print(f"\nChart saved to {path}")
 
-# Sort districts by turnout and get the top 10
-top_districts = sorted(district_turnout.items(), key=lambda x: x[1], reverse=True)[:10]
 
-# Print top 10 districts with highest voter turnout
-print("\nTop 10 electoral districts with the highest voter turnout:")
-for district_number, votes in top_districts:
-    print(f"District {district_number}: {votes} votes")
+def main() -> None:
+    df = load_results(RESULTS_DIR)
 
-# Total number of seats available
-total_seats = 338
+    votes = df.groupby(PARTY)[VOTES].sum().sort_values(ascending=False)
+    fptp = actual_seats(df)
+    pr = proportional_seats(votes, TOTAL_SEATS)
 
-# Calculate the total votes across all parties
-total_votes_across_parties = sum(party_votes.values())
+    print(f"Districts loaded: {df[DISTRICT].nunique()}")
+    print(f"Total valid votes: {votes.sum():,}\n")
 
-# Calculate the number of seats for each party based on the proportion of votes received
-party_seats = {}
-for party, votes in party_votes.items():
-    party_seats[party] = (votes / total_votes_across_parties) * total_seats
+    table = pd.DataFrame({
+        "Votes": votes,
+        "Vote share %": (votes / votes.sum() * 100).round(1),
+        "FPTP seats": fptp,
+        "Proportional seats": pr,
+    }).fillna(0)
+    table[["FPTP seats", "Proportional seats"]] = (
+        table[["FPTP seats", "Proportional seats"]].astype(int)
+    )
+    table = table[(table["FPTP seats"] > 0) | (table["Proportional seats"] > 0)]
+    table["Difference"] = table["FPTP seats"] - table["Proportional seats"]
+    table = table.sort_values("Votes", ascending=False)
+    table.index.name = "Party"
+    print(table.to_string())
 
-# Print the number of seats each party would win (rounded to the nearest whole number)
-print("\nNumber of seats each party would win if seats were proportional to votes received:")
-for party, seats in party_seats.items():
-    rounded_seats = round(seats)
-    if rounded_seats > 0:
-        print(f"{party}: {rounded_seats} seats")
+    turnout = df.groupby(DISTRICT)[VOTES].sum().nlargest(10)
+    turnout.index.name = "District"
+    print("\nTop 10 districts by votes cast:")
+    print(turnout.to_string())
 
+    plot_comparison(table, CHART_PATH)
+
+
+if __name__ == "__main__":
+    main()
